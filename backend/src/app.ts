@@ -7,27 +7,38 @@ import teamRoutes from "./routes/team.routes";
 import projectRoutes from "./routes/project.routes";
 import taskRoutes from "./routes/task.routes";
 
-const app = express();
+export const app = express();
 
-app.use(cors());
-app.use(express.json());
+const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:5173,http://127.0.0.1:5173")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(cors({
+  origin(origin, callback) {
+    // Requests without an Origin header are server-to-server or local health checks.
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error("Origin is not allowed by TeamFlow CORS policy."));
+  },
+}));
+app.use(express.json({ limit: "1mb" }));
 app.use("/api/teams", teamRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api", projectRoutes);
 app.use("/api", taskRoutes);
+
 app.get("/", (_req, res) => {
-  res.json({
-    message: "TeamFlow API is running!"
-  });
+  res.json({ message: "TeamFlow API is running" });
+});
+
+app.get("/api/health", (_req, res) => {
+  res.status(200).json({ status: "ok", service: "teamflow-api" });
 });
 
 app.get("/api/health/db", async (_req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    return res.status(200).json({
-      status: "ok",
-      database: "connected",
-    });
+    return res.status(200).json({ status: "ok", database: "connected" });
   } catch (error) {
     console.error("Database health check failed:", error);
     return res.status(503).json({
@@ -38,36 +49,17 @@ app.get("/api/health/db", async (_req, res) => {
   }
 });
 
-app.get("/api/users", async (_req, res) => {
-  try {
-    const users = await prisma.user.findMany();
+// Do not expose a global user directory. User data is returned only through
+// authenticated, team-scoped membership and account endpoints.
 
-    res.json(users);
-  } catch (error) {
-    console.error("Failed to fetch users:", error);
-
-    res.status(500).json({
-      message: "Failed to fetch users"
-    });
-  }
+app.use((_req, res) => {
+  res.status(404).json({ message: "Route not found" });
 });
 
-const PORT = process.env.PORT || 5000;
+app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error("Unhandled API error:", error);
+  if (res.headersSent) return;
+  res.status(500).json({ message: "Internal server error" });
+});
 
-const startServer = async () => {
-  try {
-    await prisma.$queryRaw`SELECT 1`;
-    console.log("TeamFlow database connection: OK");
-  } catch (error) {
-    console.error(
-      "TeamFlow database connection: FAILED. Start PostgreSQL and verify DATABASE_URL.",
-      error
-    );
-  }
-
-  app.listen(PORT, () => {
-    console.log(`TeamFlow API running on http://localhost:${PORT}`);
-  });
-};
-
-void startServer();
+export { prisma };
