@@ -8,12 +8,12 @@ import {
   forgotPassword,
   resetPassword,
 } from "../controllers/auth.controller";
-import { authenticate } from "../middleware/auth.middleware";
+import { authenticate, authRateLimit } from "../middleware/auth.middleware";
 
 const router = Router();
 
-router.post("/register", register);
-router.post("/login", login);
+router.post("/register", authRateLimit(8), register);
+router.post("/login", authRateLimit(10), login);
 
 router.get("/me", authenticate, getMe);
 
@@ -24,7 +24,7 @@ router.put(
   changePassword
 );
 
-router.post("/forgot-password", forgotPassword);
-router.post("/reset-password", resetPassword);
+router.post("/forgot-password", authRateLimit(5), forgotPassword);
+router.post("/reset-password", authRateLimit(5), resetPassword);
 
 export default router;
