@@ -447,32 +447,43 @@ export const resetPassword = async (
       10
     );
 
-    await prisma.$transaction([
-      prisma.user.update({
-        where: {
-          id: resetRequest.userId,
-        },
-        data: {
-          passwordHash,
-        },
-      }),
-      prisma.passwordResetToken.update({
-        where: {
-          id: resetRequest.id,
-        },
-        data: {
-          usedAt: new Date(),
-        },
-      }),
-      prisma.passwordResetToken.deleteMany({
-        where: {
-          userId: resetRequest.userId,
-          id: {
-            not: resetRequest.id,
+    try {
+      await prisma.$transaction(async (transaction) => {
+        // Atomically claim the token. A concurrent reset request will update
+        // zero rows after the first request marks this token as used.
+        const claimed = await transaction.passwordResetToken.updateMany({
+          where: {
+            id: resetRequest.id,
+            usedAt: null,
+            expiresAt: { gt: new Date() },
           },
-        },
-      }),
-    ]);
+          data: { usedAt: new Date() },
+        });
+
+        if (claimed.count !== 1) {
+          throw new Error("RESET_TOKEN_ALREADY_CLAIMED");
+        }
+
+        await transaction.user.update({
+          where: { id: resetRequest.userId },
+          data: { passwordHash },
+        });
+
+        await transaction.passwordResetToken.deleteMany({
+          where: {
+            userId: resetRequest.userId,
+            id: { not: resetRequest.id },
+          },
+        });
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === "RESET_TOKEN_ALREADY_CLAIMED") {
+        return res.status(400).json({
+          message: "Invalid or expired password reset token",
+        });
+      }
+      throw error;
+    }
 
     return res.status(200).json({
       message: "Password reset successfully",
