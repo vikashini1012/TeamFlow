@@ -76,7 +76,8 @@ const authRateLimitBuckets = new Map<string, RateLimitBucket>();
 export const authRateLimit = (maximum = 10, windowMs = 15 * 60 * 1000) => {
   return (req: Request, res: Response, next: NextFunction) => {
     const now = Date.now();
-    const key = req.ip || req.socket.remoteAddress || "unknown";
+    const clientIp = req.ip || req.socket.remoteAddress || "unknown";
+    const key = `${clientIp}:${req.method}:${req.path}`;
     let bucket = authRateLimitBuckets.get(key);
 
     if (!bucket || bucket.resetAt <= now) {
