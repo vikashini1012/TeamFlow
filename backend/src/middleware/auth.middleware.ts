@@ -65,3 +65,39 @@ export const authenticate = (
     });
   }
 };
+
+type RateLimitBucket = { count: number; resetAt: number };
+const authRateLimitBuckets = new Map<string, RateLimitBucket>();
+
+/**
+ * Small per-process authentication throttle for local/single-instance use.
+ * Production deployments should use a shared Redis/database-backed limiter.
+ */
+export const authRateLimit = (maximum = 10, windowMs = 15 * 60 * 1000) => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const now = Date.now();
+    const key = req.ip || req.socket.remoteAddress || "unknown";
+    let bucket = authRateLimitBuckets.get(key);
+
+    if (!bucket || bucket.resetAt <= now) {
+      bucket = { count: 0, resetAt: now + windowMs };
+      authRateLimitBuckets.set(key, bucket);
+    }
+
+    bucket.count += 1;
+
+    // Bound stale in-memory entries if a local instance sees many client IPs.
+    if (authRateLimitBuckets.size > 10_000) {
+      for (const [clientKey, value] of authRateLimitBuckets) {
+        if (value.resetAt <= now) authRateLimitBuckets.delete(clientKey);
+      }
+    }
+
+    if (bucket.count > maximum) {
+      res.setHeader("Retry-After", Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)));
+      return res.status(429).json({ message: "Too many authentication attempts. Try again later." });
+    }
+
+    return next();
+  };
+};
