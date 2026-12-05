@@ -29,10 +29,26 @@ export const createTask = async (
       assigneeId,
     } = req.body;
 
-    if (!title || !title.trim()) {
+    if (typeof title !== "string" || !title.trim() || title.trim().length > 160) {
       return res.status(400).json({
-        message: "Task title is required",
+        message: "Task title must contain between 1 and 160 characters",
       });
+    }
+
+    if (description != null && (typeof description !== "string" || description.length > 3000)) {
+      return res.status(400).json({ message: "Task description must be 3000 characters or fewer" });
+    }
+
+    if (priority !== undefined && !["LOW", "MEDIUM", "HIGH", "URGENT"].includes(priority)) {
+      return res.status(400).json({ message: "Invalid task priority" });
+    }
+
+    if (dueDate && (typeof dueDate !== "string" || Number.isNaN(Date.parse(dueDate)))) {
+      return res.status(400).json({ message: "Due date must be a valid date" });
+    }
+
+    if (assigneeId != null && typeof assigneeId !== "string") {
+      return res.status(400).json({ message: "Assignee ID must be a string" });
     }
 
     // Find the project and its team
@@ -233,10 +249,26 @@ export const updateTask = async (
       assigneeId,
     } = req.body;
 
-    if (!title || !title.trim()) {
+    if (typeof title !== "string" || !title.trim() || title.trim().length > 160) {
       return res.status(400).json({
-        message: "Task title is required",
+        message: "Task title must contain between 1 and 160 characters",
       });
+    }
+
+    if (description != null && (typeof description !== "string" || description.length > 3000)) {
+      return res.status(400).json({ message: "Task description must be 3000 characters or fewer" });
+    }
+
+    if (priority !== undefined && !["LOW", "MEDIUM", "HIGH", "URGENT"].includes(priority)) {
+      return res.status(400).json({ message: "Invalid task priority" });
+    }
+
+    if (dueDate && (typeof dueDate !== "string" || Number.isNaN(Date.parse(dueDate)))) {
+      return res.status(400).json({ message: "Due date must be a valid date" });
+    }
+
+    if (assigneeId != null && typeof assigneeId !== "string") {
+      return res.status(400).json({ message: "Assignee ID must be a string" });
     }
 
     // Find the existing task and its project/team
