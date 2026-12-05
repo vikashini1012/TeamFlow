@@ -458,8 +458,11 @@ export const addTeamMember = async (
       });
     }
 
+    // Only an OWNER can grant ADMIN privileges. Admins may invite standard members.
     const memberRole =
-      role === "ADMIN" ? "ADMIN" : "MEMBER";
+      role === "ADMIN" && requesterMembership.role === "OWNER"
+        ? "ADMIN"
+        : "MEMBER";
 
     const membership = await prisma.teamMember.create({
       data: {
@@ -546,6 +549,12 @@ export const updateTeamMemberRole = async (
       return res.status(403).json({
         message:
           "Only team owners and admins can update member roles",
+      });
+    }
+
+    if (role === "ADMIN" && requesterMembership.role !== "OWNER") {
+      return res.status(403).json({
+        message: "Only the team owner can grant ADMIN privileges",
       });
     }
 
