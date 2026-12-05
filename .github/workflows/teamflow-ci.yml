@@ -6,12 +6,14 @@ on:
     paths:
       - "backend/**"
       - "frontend/**"
+      - "database/**"
       - ".github/workflows/teamflow-ci.yml"
   pull_request:
     branches: [main]
     paths:
       - "backend/**"
       - "frontend/**"
+      - "database/**"
       - ".github/workflows/teamflow-ci.yml"
 
 permissions:
@@ -52,6 +54,8 @@ jobs:
       - run: npm run build
       - run: npm run db:migrate
       - run: npm run test:integration
+      - name: Validate local database Compose configuration
+        run: docker compose -f ../database/docker-compose.yml config
 
   frontend:
     runs-on: ubuntu-latest
